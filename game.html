@@ -2,12 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>三连消除-GIF动图版</title>
+<title>三连消除 - 高胜率+剩余1/2张即胜利</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:system-ui}
 body{
   min-height:100vh;
-  padding:20px
+  padding:20px;
+  background:#ffffff; /* 纯白游戏界面 */
 }
 .container{
   display:grid;
@@ -16,7 +17,7 @@ body{
   max-width: 980px;
   margin:0 auto;
   position:relative;
-  z-index:1;
+  z-index: 10;
 }
 .card{
   width:120px;height:120px;
@@ -34,63 +35,103 @@ body{
 }
 .card:hover{border-color:#409eff}
 .card.selected{background:#e6f7ff;border-color:#409eff}
+
+/* 通用弹窗层，默认隐藏 */
+.pop-layer{
+  display:none;
+  position:fixed;
+  inset:0;
+  z-index:9999;
+}
+.win-video{
+  width:100vw;
+  height:100vh;
+  object-fit:cover;
+}
+.pop-text{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  font-size:80px;
+  color:#fff;
+  font-weight:bold;
+  text-shadow:0 0 20px #000;
+}
+.restart-btn{
+  position:absolute;
+  left:50%;
+  top:65%;
+  transform:translate(-50%,0);
+  padding:15px 40px;
+  font-size:22px;
+  cursor:pointer;
+  border:none;
+  border-radius:8px;
+  background:#fff;
+  color:#222;
+}
 </style>
 </head>
 <body>
 
-<!-- 全屏背景视频 -->
-<video autoplay muted loop playsinline style="
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  object-fit: cover;
-  z-index: -2;
-">
-  <source src="video.mp4" type="video/mp4">
-</video>
-
-<!-- 半透明黑色遮罩 -->
-<div style="
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(0,0,0,0.3);
-  z-index: -1;
-"></div>
-
-<!-- 背景音乐 -->
-<audio id="bgAudio" loop preload="auto">
-  <source src="bgm.mp3" type="audio/mpeg">
-
-<!-- 游戏容器 -->
+<!-- 游戏主界面（纯白背景） -->
 <div class="container" id="box"></div>
+
+<!-- 胜利弹窗 -->
+<div class="pop-layer" id="winLayer">
+  <video class="win-video" autoplay loop id="winVideo">
+    <source src="video.mp4" type="video/mp4">
+  </video>
+  <div class="pop-text">游戏胜利！</div>
+  <button class="restart-btn" onclick="restartGame()">重新开始</button>
+  <audio id="winAudio" loop preload="auto">
+    <source src="bgm.mp3" type="audio/mpeg">
+  
+</div>
+
+<!-- 失败弹窗 -->
+<div class="pop-layer" id="failLayer" style="background:rgba(0,0,0,0.85);">
+  <div class="pop-text" style="font-size:60px;">无法消除，游戏结束</div>
+  <button class="restart-btn" onclick="restartGame()">重新开始</button>
+</div>
 
 <script>
 const container = document.getElementById('box');
-const bgAudio = document.getElementById('bgAudio');
-let hasPlayAudio = false;
-
-// 点击页面后播放背景音乐
-document.addEventListener('click', ()=>{
-  if(!hasPlayAudio){
-    bgAudio.play();
-    hasPlayAudio = true;
-  }
-})
+const winLayer = document.getElementById('winLayer');
+const failLayer = document.getElementById('failLayer');
+const winAudio = document.getElementById('winAudio');
+const winVideo = document.getElementById('winVideo');
 
 let selectType = 0;
 let selectArr = [];
-const totalCards = 32;
+let totalCards = 33; // 改成3的整数倍，全部3张一组生成，最大化胜率
 const maxType = 12;
 
-// 生成GIF卡牌
+// 超高胜率生成卡牌：严格3张一组批量生成同类型卡牌
 function createCards(){
-  for(let i=0;i<totalCards;i++){
-    let num = Math.floor(Math.random()*maxType)+1;
+  container.innerHTML = '';
+  totalCards = 33;
+  selectArr = [];
+  selectType = 0;
+
+  let cardList = [];
+  let remain = totalCards;
+
+  // 固定每次生成3张同类型卡片，保证每组都可以消除
+  while(remain > 0){
+    const randomType = Math.floor(Math.random() * maxType) + 1;
+    for(let i=0; i < 3; i++){
+      cardList.push(randomType);
+    }
+    remain -= 3;
+  }
+
+  // 随机打乱顺序排布
+  cardList.sort(() => Math.random() - 0.5);
+
+  // 渲染卡牌
+  cardList.forEach(num => {
     let div = document.createElement('div');
     div.className = 'card';
     div.dataset.num = num;
@@ -102,10 +143,10 @@ function createCards(){
 
     div.onclick = ()=>clickCard(div, num);
     container.appendChild(div);
-  }
+  });
 }
 
-// 卡牌点击消除逻辑
+// 点击选中卡牌逻辑
 function clickCard(el, num){
   if(el.classList.contains('selected')) return;
 
@@ -119,16 +160,52 @@ function clickCard(el, num){
   selectType = num;
   selectArr.push(el);
 
+  // 凑齐三张消除
   if(selectArr.length === 3){
     setTimeout(()=>{
       selectArr.forEach(item=>item.remove());
       selectArr = [];
       selectType = 0;
+      totalCards -=3;
+      checkGameStatus();
     },300);
   }
 }
 
-// 关键：初始化生成游戏
+// 游戏状态检测：剩余1/2张直接胜利，无可消除组合则失败
+function checkGameStatus(){
+  // 新胜利规则：剩余卡牌 ≤2 直接判定胜利
+  if(totalCards <= 2){
+    winLayer.style.display = 'block';
+    winAudio.play();
+    winVideo.play();
+    return;
+  }
+
+  // 判断是否还有可消除组合
+  const cards = Array.from(document.querySelectorAll('.card'));
+  const countMap = {};
+  cards.forEach(card=>{
+    const type = card.dataset.num;
+    countMap[type] = (countMap[type] || 0) + 1;
+  });
+
+  let hasMatch = Object.values(countMap).some(count => count >=3);
+  // 没有可消除组合才判定失败
+  if(!hasMatch){
+    failLayer.style.display = 'block';
+  }
+}
+
+// 重新开局
+function restartGame(){
+  winLayer.style.display = 'none';
+  failLayer.style.display = 'none';
+  winAudio.pause();
+  winVideo.pause();
+  createCards();
+}
+
 createCards();
 </script>
 </body>

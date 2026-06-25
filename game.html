@@ -2,16 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>三连消除-图片/GIF版 120px尺寸</title>
+<title>三连消除-GIF动图版</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:system-ui}
-body{background:#f5f5f5;padding:20px}
+body{
+  min-height:100vh;
+  padding:20px
+}
 .container{
   display:grid;
   grid-template-columns:repeat(8,120px);
   gap:10px;
   max-width: 980px;
-  margin:0 auto
+  margin:0 auto;
+  position:relative;
+  z-index:1;
 }
 .card{
   width:120px;height:120px;
@@ -32,17 +37,57 @@ body{background:#f5f5f5;padding:20px}
 </style>
 </head>
 <body>
+
+<!-- 全屏背景视频 -->
+<video autoplay muted loop playsinline style="
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  z-index: -2;
+">
+  <source src="video.mp4" type="video/mp4">
+</video>
+
+<!-- 半透明黑色遮罩 -->
+<div style="
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0,0,0,0.3);
+  z-index: -1;
+"></div>
+
+<!-- 背景音乐 -->
+<audio id="bgAudio" loop preload="auto">
+  <source src="bgm.mp3" type="audio/mpeg">
+
+<!-- 游戏容器 -->
 <div class="container" id="box"></div>
 
 <script>
 const container = document.getElementById('box');
-// 全局选中记录
+const bgAudio = document.getElementById('bgAudio');
+let hasPlayAudio = false;
+
+// 点击页面后播放背景音乐
+document.addEventListener('click', ()=>{
+  if(!hasPlayAudio){
+    bgAudio.play();
+    hasPlayAudio = true;
+  }
+})
+
 let selectType = 0;
 let selectArr = [];
-const totalCards = 32; // 总卡牌数量
+const totalCards = 32;
 const maxType = 12;
 
-// 随机生成卡牌（加载图片）
+// 生成GIF卡牌
 function createCards(){
   for(let i=0;i<totalCards;i++){
     let num = Math.floor(Math.random()*maxType)+1;
@@ -50,37 +95,30 @@ function createCards(){
     div.className = 'card';
     div.dataset.num = num;
 
-    // 创建图片元素
     let img = document.createElement('img');
-    // 动图改成 .gif
     img.src = num + '.gif';
     img.alt = 'card';
     div.appendChild(img);
 
-    // 点击事件
     div.onclick = ()=>clickCard(div, num);
     container.appendChild(div);
   }
 }
 
-// 点击卡牌逻辑
+// 卡牌点击消除逻辑
 function clickCard(el, num){
-  // 已经选中的不能重复点
   if(el.classList.contains('selected')) return;
 
-  // 类型不一致，清空之前选中
   if(selectType !== 0 && selectType !== num){
     selectArr.forEach(item=>item.classList.remove('selected'));
     selectArr = [];
     selectType = 0;
   }
 
-  // 标记选中
   el.classList.add('selected');
   selectType = num;
   selectArr.push(el);
 
-  // 选中达到3个，执行消除
   if(selectArr.length === 3){
     setTimeout(()=>{
       selectArr.forEach(item=>item.remove());
@@ -90,7 +128,7 @@ function clickCard(el, num){
   }
 }
 
-// 初始化页面
+// 关键：初始化生成游戏
 createCards();
 </script>
 </body>
